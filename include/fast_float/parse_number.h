@@ -290,6 +290,18 @@ clinger_fast_path_impl(uint64_t mantissa, int64_t exponent, bool is_negative,
   // selected on the thread.
   // We proceed optimistically, assuming that detail::rounds_to_nearest()
   // returns true.
+  //
+  // Below 2^32 the mantissa bound rules out every input with more than about
+  // seven digits, so it is tested on its own first: in data where the
+  // exponent is in range for some numbers and not others, a branch on the
+  // exponent would mispredict although the fast path is not taken. Above,
+  // nearly every input passes it and the exponent decides.
+  FASTFLOAT_IF_CONSTEXPR17(binary_format<T>::max_mantissa_fast_path() <=
+                           0xFFFFFFFF) {
+    if (mantissa > binary_format<T>::max_mantissa_fast_path()) {
+      return false;
+    }
+  }
   if (binary_format<T>::min_exponent_fast_path() <= exponent &&
       exponent <= binary_format<T>::max_exponent_fast_path() &&
       mantissa <= binary_format<T>::max_mantissa_fast_path()) {
