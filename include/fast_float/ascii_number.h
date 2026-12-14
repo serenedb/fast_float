@@ -10,7 +10,9 @@
 
 #include "float_common.h"
 
-#ifdef FASTFLOAT_SSE2
+#ifdef FASTFLOAT_X86_64
+#include <smmintrin.h>
+#elif defined(FASTFLOAT_SSE2)
 #include <emmintrin.h>
 #endif
 
@@ -145,9 +147,33 @@ uint64_t simd_read8_to_u64(UC const *) {
   return 0;
 }
 
+#ifdef FASTFLOAT_X86_64
+// The value of the eight digit characters in the low eight bytes of chunk:
+// three multiply-adds pair the digits, then the pairs and the quads. Callers
+// that can read past the digits may load chunk with 16 bytes from memory.
+FASTFLOAT_SSE41_TARGET fastfloat_really_inline uint32_t
+parse_eight_digits_sse(__m128i chunk) {
+  __m128i const digits = _mm_sub_epi8(chunk, _mm_set1_epi8('0'));
+  __m128i const pairs =
+      _mm_maddubs_epi16(digits, _mm_setr_epi8(10, 1, 10, 1, 10, 1, 10, 1, 10, 1,
+                                              10, 1, 10, 1, 10, 1));
+  __m128i const quads =
+      _mm_madd_epi16(pairs, _mm_setr_epi16(100, 1, 100, 1, 100, 1, 100, 1));
+  __m128i const packed = _mm_packus_epi32(quads, quads);
+  __m128i const eights = _mm_madd_epi16(
+      packed, _mm_setr_epi16(10000, 1, 10000, 1, 10000, 1, 10000, 1));
+  return uint32_t(_mm_cvtsi128_si32(eights));
+}
+#endif
+
 // credit  @aqrit
 fastfloat_really_inline FASTFLOAT_CONSTEXPR14 uint32_t
 parse_eight_digits_unrolled(uint64_t val) {
+#ifdef FASTFLOAT_SSE41
+  if (!cpp20_and_in_constexpr()) {
+    return parse_eight_digits_sse(_mm_cvtsi64_si128(int64_t(val)));
+  }
+#endif
   uint64_t const mask = 0x000000FF000000FF;
   uint64_t const mul1 = 0x000F424000000064; // 100 + (1000000ULL << 32)
   uint64_t const mul2 = 0x0000271000000001; // 1 + (10000ULL << 32)

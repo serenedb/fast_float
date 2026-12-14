@@ -222,6 +222,21 @@ using parse_options = parse_options_t<char>;
 #define FASTFLOAT_NEON 1
 #endif
 
+// parse_eight_digits_sse on x86-64, where a 64-bit value moves into a vector
+// register: callers inline it in code built for SSE4.1, and
+// parse_eight_digits_unrolled calls it when the whole build is.
+#if defined(__x86_64__) || defined(_M_X64)
+#define FASTFLOAT_X86_64 1
+#if defined(__GNUC__) || defined(__clang__)
+#define FASTFLOAT_SSE41_TARGET __attribute__((target("sse4.1")))
+#else
+#define FASTFLOAT_SSE41_TARGET
+#endif
+#if defined(__SSE4_1__) || defined(__AVX__)
+#define FASTFLOAT_SSE41 1
+#endif
+#endif
+
 #if defined(FASTFLOAT_SSE2) || defined(FASTFLOAT_NEON)
 #define FASTFLOAT_HAS_SIMD 1
 #endif
